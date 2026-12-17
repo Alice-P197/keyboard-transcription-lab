@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>听键成文 · KeyScribe — 键盘声转录实验室</title>
+  <meta name="description" content="录制敲击键盘的声音，自动检测敲击、提取声学指纹、分类按键、转录拼音并解码中文；同时捕获真实输入内容进行准确率对比。">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <div class="bg-grid"></div>
+
+  <header class="topbar">
+    <div class="logo">
+      <span class="logo-mark">⌨</span>
+      <span>听键成文 <small>KEYSCRIBE · ACOUSTIC TYPING LAB</small></span>
+    </div>
+    <nav class="topnav">
+      <a href="#workbench">工作台</a>
+      <a href="#calibrate">校准</a>
+      <a href="#evaluate">对照评测</a>
+      <a href="#how">原理与边界</a>
+      <a href="https://alice-p197.github.io/keyboard-poem-demo/" target="_blank" rel="noopener">听键成诗 ↗</a>
+    </nav>
+    <div class="top-status">
+      <span class="badge" id="badgeKeys">校准 0/27 键</span>
+      <span class="badge" id="badgeEvents">敲击 0</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============ HERO ============ -->
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow"><i></i> REAL SIGNAL PROCESSING · CLIENT-SIDE · ZERO SERVER</div>
+        <h1>只听键盘声，<br>把它<em>敲的字</em>转录出来</h1>
+        <p class="hero-sub">
+          录音或上传音频 → 自动切分每一次敲击 → 提取 24 带 Mel 频谱与包络声学指纹 → 用你校准的键盘模板做按键分类 → 可选全拼转中文 →
+          与<strong>真实输入内容</strong>逐键对齐，输出准确率、混淆对与时间轴对比。
+        </p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" id="btnSampleAll">⚡ 一键跑通内置样例</button>
+          <button class="btn" id="btnTryRec">🎙 开始录音</button>
+          <a class="btn btn-ghost" href="#calibrate">校准我的键盘 →</a>
+          <button class="btn btn-ghost" id="btnSampleOriginal">载入原视频键盘原声</button>
+        </div>
+        <div class="hero-steps">
+          <div><b>01</b><span>录音 / 上传</span></div>
+          <div><b>02</b><span>起音检测</span></div>
+          <div><b>03</b><span>指纹提取</span></div>
+          <div><b>04</b><span>校准分类</span></div>
+          <div><b>05</b><span>拼音解码</span></div>
+          <div><b>06</b><span>真相评测</span></div>
+        </div>
+      </div>
+      <div class="hero-card">
+        <div class="hc-head"><span>LIVE PIPELINE</span><span class="dot-live"><i></i>全部在本机浏览器完成</span></div>
+        <div class="hc-rows">
+          <div class="hc-row"><span>音频</span><b>16 kHz · 单声道 PCM</b><em>Web Audio / 麦克风</em></div>
+          <div class="hc-row"><span>检测</span><b>4ms RMS 包络 + 峰值/静音门限</b><em>无第三方库</em></div>
+          <div class="hc-row"><span>特征</span><b>24 带 Mel · 96 维指纹 · 多时移</b><em>纯 JS FFT</em></div>
+          <div class="hc-row"><span>分类</span><b>k-NN 余弦模板 + 置信度</b><em>本地校准</em></div>
+          <div class="hc-row"><span>解码</span><b>18,200 词拼音→汉字 Viterbi</b><em>纯拼音歧义提示</em></div>
+          <div class="hc-row"><span>评测</span><b>Levenshtein 对齐 · 混淆矩阵</b><em>真实输入真值</em></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ WORKBENCH ============ -->
+    <section class="section" id="workbench">
+      <div class="section-head">
+        <div class="eyebrow">WORKBENCH</div>
+        <h2>工作台：输入 → 检测 → 转录 → 对照</h2>
+        <p>支持麦克风实时录制、上传任意 wav/mp3/ogg/m4a 音频，或直接点「一键跑通内置样例」体验完整流程（无需麦克风）。</p>
+      </div>
+
+      <div class="grid-2">
+        <!-- LEFT: input + detection -->
+        <div class="col">
+          <div class="card">
+            <div class="card-head"><h3><span>01</span> 输入音频</h3><span class="tag" id="audioMetaTag">未加载</span></div>
+            <div class="btn-row">
+              <button class="btn btn-rec" id="btnRecord"><i></i> 开始录音</button>
+              <button class="btn" id="btnGenSim" title="如麦克风不可用，可用浏览器现场合成一段模拟敲击录音并附带真实标签">⚡ 模拟录制（无麦备用）</button>
+              <label class="btn btn-file">📁 上传音频<input type="file" id="fileAudio" accept="audio/*" hidden></label>
+              <button class="btn" id="btnDemoAudio">▶ 合成样例</button>
+            </div>
+            <div class="ref-live" id="liveRefBox" hidden>
+              <div class="ref-live-head">
+                <span class="rec-dot"></span><b>录音中（<span id="recTimer">0.0</span>s）</b>
+                <span>请在下面文本框里<strong>真实打字</strong>（英文字母/空格最佳），系统会捕获真实输入用于对比：</span>
+              </div>
+              <textarea id="liveRefInput" rows="2" placeholder="点击这里开始真实打字：例如 jintiantianqihenhao" spellcheck="false" autocomplete="off"></textarea>
+              <div class="live-captured">真实按键捕获：<code id="liveKeyCapture">—</code></div>
+            </div>
+            <div class="audioplay" id="audioPlayRow" hidden>
+              <button class="play-btn" id="btnPlay" title="播放/暂停">▶</button>
+              <input type="range" id="seekBar" min="0" max="1000" value="0">
+              <span class="mono" id="timeReadout">0.00 / 0.00 s</span>
+              <span class="audio-name" id="audioName"></span>
+            </div>
+            <canvas id="waveMain" class="wave-canvas"></canvas>
+            <div class="wave-legend">
+              <span><i style="background:#73d8e8"></i>波形</span>
+              <span><i style="background:#ffd08a"></i>检测到的敲击（编号）</span>
+              <span class="hint">点击波形跳转播放 · 点击金色点试听该次敲击</span>
+            </div>
+            <div class="sample-truth" id="sampleTruth" hidden></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3><span>02</span> 起音检测参数</h3><span class="tag" id="detTag">等待音频</span></div>
+            <div class="sliders">
+              <label class="slider-row"><span>灵敏度</span><input type="range" id="sldSens" min="10" max="60" value="30"><output id="outSens">3.0</output></label>
+              <label class="slider-row"><span>最小间隔</span><input type="range" id="sldDist" min="15" max="120" value="45"><output id="outDist">45 ms</output></label>
+              <label class="slider-row"><span>突出度</span><input type="range" id="sldProm" min="10" max="80" value="35"><output id="outProm">0.35</output></label>
+            </div>
+            <div class="stat-strip" id="detStats">
+              <div><b id="stCount">—</b><span>检测敲击数</span></div>
+              <div><b id="stDur">—</b><span>音频时长</span></div>
+              <div><b id="stIKI">—</b><span>平均间隔 IKI</span></div>
+              <div><b id="stSpeed">—</b><span>峰值速度</span></div>
+              <div><b id="stStd">—</b><span>节奏标准差</span></div>
+            </div>
+            <div class="card-note">调整参数会实时重算波形标记。机械键盘若有回弹双声，可增大「最小间隔」到 55–75ms 合并。</div>
+          </div>
+        </div>
+
+        <!-- RIGHT: model + transcript -->
+        <div class="col">
+          <div class="card">
+            <div class="card-head"><h3><span>03</span> 按键模型与转录</h3><span class="tag" id="modelTag">未校准</span></div>
+            <div class="seg-tabs">
+              <button class="seg-tab active" data-mode="classify">已校准分类</button>
+              <button class="seg-tab" data-mode="cluster">免校准聚类（A/B/C…）</button>
+            </div>
+            <div class="model-status">
+              <div class="ms-left">
+                <div class="ms-title" id="profileName">尚未加载校准配置</div>
+                <div class="ms-sub" id="profileSub">前往下方「校准」区顺序按 27 个键（a–z + 空格），或载入内置样例校准</div>
+              </div>
+              <div class="ms-acc" id="profileAcc">—</div>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnTranscribe">⚡ 生成转录</button>
+              <button class="btn" id="btnDemoCal">载入样例校准</button>
+              <button class="btn btn-ghost" id="btnGoCal">去校准 →</button>
+            </div>
+            <div class="sliders sm">
+              <label class="slider-row"><span>置信度阈值</span><input type="range" id="sldThresh" min="30" max="95" value="55"><output id="outThresh">0.55</output></label>
+              <label class="slider-row"><span>聚类阈值</span><input type="range" id="sldCluster" min="70" max="98" value="86"><output id="outCluster">0.86</output></label>
+            </div>
+          </div>
+
+          <div class="card result-card">
+            <div class="card-head"><h3><span>04</span> 转录结果</h3><span class="tag" id="resultTag">等待运行</span></div>
+            <div class="result-block">
+              <label class="res-label">按键序列 <span class="hint">点击任意键可手动纠正（参与后续翻译与评测）</span></label>
+              <div class="token-wrap" id="tokenWrap"><div class="empty">还没有转录结果</div></div>
+            </div>
+            <div class="result-block">
+              <label class="res-label">字母串 <button class="mini" id="btnCopyLetters">复制</button></label>
+              <textarea id="outLetters" rows="2" readonly placeholder="转录出的按键字母会显示在这里"></textarea>
+            </div>
+            <div class="result-block">
+              <label class="res-label">全拼 → 中文解码 <button class="mini" id="btnCopyZh">复制</button> <span class="hint">纯拼音无选字，多音同音存在歧义；可在下方改字</span></label>
+              <textarea id="outChinese" rows="2" placeholder="例：今天天气很好"></textarea>
+            </div>
+            <div class="result-actions">
+              <button class="mini" id="btnDownloadJson">下载结果 JSON</button>
+              <button class="mini" id="btnDownloadTxt">下载 TXT</button>
+              <button class="mini" id="btnUseAsRef">把字母串填入参考真值</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ CALIBRATE ============ -->
+    <section class="section" id="calibrate">
+      <div class="section-head">
+        <div class="eyebrow">CALIBRATION</div>
+        <h2>校准你的键盘：每个键敲 3 下，建立声学模板</h2>
+        <p>不同键盘、不同麦克风位置下每个键的声音指纹不同。只需要做一次校准（保存在浏览器本地），之后就能对录到的敲击声逐键分类。也可以从任意带标签的校准录音导入。</p>
+      </div>
+
+      <div class="cal-grid">
+        <div class="card cal-main">
+          <div class="cal-top">
+            <div class="cal-prompt">
+              <div class="cp-label" id="calPromptLabel">准备校准</div>
+              <div class="cp-key" id="calBigKey">A</div>
+              <div class="cp-sub" id="calPromptSub">点击右侧「开始校准」，按提示依次敲击 a → z → 空格，每个键连续敲 3 下，间隔约 0.3 秒。</div>
+            </div>
+            <div class="cal-live">
+              <div class="meter"><span id="calMeterBar"></span></div>
+              <div class="cal-dots" id="calDots"><i></i><i></i><i></i></div>
+              <div class="cal-tapinfo" id="calTapInfo">未开始 · 尚未请求麦克风</div>
+            </div>
+          </div>
+          <div class="cal-controls">
+            <button class="btn btn-primary" id="btnCalStart">🎙 开始校准</button>
+            <button class="btn" id="btnCalSkip">跳过此键</button>
+            <button class="btn" id="btnCalRedo">重录此键</button>
+            <button class="btn btn-ghost" id="btnCalStop">停止并保存</button>
+            <label class="btn btn-ghost">从音频文件导入校准<input type="file" id="fileCalAudio" accept="audio/*" hidden></label>
+            <button class="btn btn-ghost" id="btnCalClear">清空校准</button>
+          </div>
+          <div class="cal-import-row" id="calImportRow" style="display:none">
+            <label>校准音频里每次敲击对应的标签（按顺序，a-z 与原顺序一一对应，空格用下划线 _）：</label>
+            <input type="text" id="calLabelsInput" placeholder="例如：aabbcc... 或载入样例自动填充" spellcheck="false">
+            <button class="btn" id="btnCalImportRun">解析并生成模板</button>
+          </div>
+          <div class="cal-note">也可以直接点 <b>载入样例校准</b>（24.5 秒合成键盘录音，自动标记 54 次敲击）快速体验；真实使用请校准你自己的键盘。</div>
+        </div>
+
+        <div class="card cal-side">
+          <div class="card-head"><h3><span>模板面板</span></h3><span class="tag" id="calBadge">0 / 27</span></div>
+          <div class="keygrid" id="keyGrid"></div>
+          <div class="cal-profile-ops">
+            <button class="btn" id="btnDemoCal2">载入样例校准</button>
+            <button class="mini" id="btnExportProfile">导出校准 JSON</button>
+            <label class="mini file-mini">导入 JSON<input type="file" id="fileProfile" accept=".json,application/json" hidden></label>
+            <span class="cal-error" id="calLOO">留一验证：—</span>
+          </div>
+          <canvas id="calFeatureCanvas" class="feature-canvas" hidden></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ EVALUATE ============ -->
+    <section class="section" id="evaluate">
+      <div class="section-head">
+        <div class="eyebrow">GROUND TRUTH COMPARE</div>
+        <h2>对照真实输入：按键准确率 / 编辑距离 / 混淆对 / 时间轴</h2>
+        <p>录音时在参考框里真实打字会自动捕获真值；也可以在上传音频后手动填入真实敲击的字母串（以及对应的中文文本）。系统用 Levenshtein 对齐给出逐键结果。</p>
+      </div>
+
+      <div class="card eval-ref">
+        <div class="eval-ref-grid">
+          <div>
+            <label class="res-label">真实输入的拼音按键（真值，a-z 与空格）</label>
+            <textarea id="refPinyin" rows="2" placeholder="例如：jintiantianqihenhao" spellcheck="false"></textarea>
+          </div>
+          <div>
+            <label class="res-label">真实输入的中文文本（可选，用于评估中文解码 CER）</label>
+            <textarea id="refChinese" rows="2" placeholder="例如：今天天气很好"></textarea>
+          </div>
+        </div>
+        <div class="eval-actions">
+          <button class="btn btn-primary" id="btnCompare">⚖ 开始对比评测</button>
+          <button class="btn btn-ghost" id="btnUseDecodedAsRef">用当前解码填参考</button>
+          <span class="hint" id="refSourceHint">尚未录制实时输入，可手动填写或使用内置样例自动填充。</span>
+        </div>
+      </div>
+
+      <div class="metric-row" id="metricRow">
+        <div class="metric"><b id="mAcc">—</b><span>按键准确率</span><small id="mAccSub">对齐后正确 / 总数</small></div>
+        <div class="metric"><b id="mPrec">—</b><span>精确率</span><small>正确 / 预测键数</small></div>
+        <div class="metric"><b id="mRec">—</b><span>召回率</span><small>正确 / 真实键数</small></div>
+        <div class="metric"><b id="mEdit">—</b><span>编辑距离</span><small>替换/缺失/多检</small></div>
+        <div class="metric"><b id="mCount">—</b><span>检测数量</span><small id="mCountSub">预测 vs 真实</small></div>
+        <div class="metric"><b id="mCer">—</b><span>中文 CER</span><small>解码中文 vs 参考中文</small></div>
+      </div>
+
+      <div class="eval-grid">
+        <div class="card">
+          <div class="card-head"><h3>逐键对齐</h3><span class="tag">绿=正确 · 红=识别错 · 黄=漏检 · 紫=多检</span></div>
+          <div class="align-box" id="alignBox"><div class="empty">跑完对比后会在这里显示逐键对齐</div></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>混淆对 Top</h3><span class="tag">真值 → 误识别</span></div>
+          <div id="confusionBox"><div class="empty">没有误识别或尚未评测</div></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px">
+        <div class="card-head"><h3>时间轴对比</h3><span class="tag">真实敲击（上） vs 声学检测+识别（下）</span></div>
+        <canvas id="waveTimeline" class="wave-canvas small"></canvas>
+        <div class="timeline-caption" id="timelineCaption">蓝色=识别正确 · 红色=错误 · 灰虚线=真实敲击时刻</div>
+      </div>
+    </section>
+
+    <!-- ============ HOW ============ -->
+    <section class="section" id="how">
+      <div class="section-head">
+        <div class="eyebrow">HOW IT WORKS &amp; BOUNDARIES</div>
+        <h2>原理、可用范围与诚实边界</h2>
+      </div>
+      <div class="stack-grid">
+        <div class="stack-card">
+          <div class="stack-ico">01</div>
+          <h4>起音检测</h4>
+          <p>4ms 窗 / 2ms 步长的 RMS 包络，自适应底噪阈值 + 峰值突出度 + 最小间隔。可以调参屏蔽回弹、连击双声，并把敲击切分成一个个波形片段。</p>
+        </div>
+        <div class="stack-card">
+          <div class="stack-ico">02</div>
+          <h4>声学指纹</h4>
+          <p>每次敲击取 31ms 窗口，做 4ms 汉宁窗 STFT（256 点 FFT），映射到 24 带 Mel 滤波器组取 log 能量；组合均值、前后半段差与 24 格包络，共 96 维向量，并做 ±1.5ms 时移对齐。</p>
+        </div>
+        <div class="stack-card">
+          <div class="stack-ico">03</div>
+          <h4>校准分类 / 聚类</h4>
+          <p>每个键校准 3 次点击作为模板，用余弦相似度做最近邻分类并输出置信度与 Top-3 候选；没有校准也能用无监督聚类得到 A/B/C 重复结构（就是《听键成诗》里的思路）。</p>
+        </div>
+        <div class="stack-card">
+          <div class="stack-ico">04</div>
+          <h4>拼音解码与评测</h4>
+          <p>字母串用 18,200 条常用词 + 4,200 单字词频词典做 Viterbi 全拼解码；对比层用 Levenshtein 对齐逐键评分并统计混淆对，全部在本机浏览器实时完成。</p>
+        </div>
+      </div>
+      <div class="boundary-note">
+        <b>诚实边界：</b>声学侧信道监听不是魔法——它依赖<b>同一把键盘、固定麦克风位置、安静环境与逐键校准</b>，并且连续快速打字时双击重叠、稳定杆（空格/回车）与键程差异都会降低准确率。普通笔记本薄膜键盘与远场录音下的逐键准确率会明显低于机械键盘近场录音。内置合成样例用于验证整条流水线可以完整跑通；真实准确率请在「对照真实输入」里用你自己的键盘实测。全拼转汉字是纯拼音无选字解码，同音字歧义需要人工编辑或二次语境消歧。
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>听键成文 · KeyScribe — 键盘声转录实验室</span>
+    <span>全部计算在浏览器本地完成 · 音频不会上传服务器</span>
+  </footer>
+  <div class="toast" id="toast"></div>
+
+  <!-- hidden import for profile -->
+  <script src="js/py_dict.js"></script>
+  <script src="js/demo_samples.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
