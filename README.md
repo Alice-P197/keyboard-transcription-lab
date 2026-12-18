@@ -1,5 +1,7 @@
 # 听键成文 · KeyScribe — 键盘声转录实验室
 
+> 更多项目与工具入口：[小黑喵HUB](https://alice-p197.github.io/)
+
 录制或上传一段敲击键盘的声音，自动检测每一次敲击、提取声学指纹、用你校准的键盘模板逐键分类、可选全拼转中文，并与真实输入内容逐键对齐评测。全部计算在浏览器本地完成，音频不会上传服务器。
 
 - 在线应用：https://alice-p197.github.io/keyboard-transcription-lab/
